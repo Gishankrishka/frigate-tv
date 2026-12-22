@@ -18,11 +18,6 @@
             <certificates src="system" />
             <certificates src="user" />
         </trust-anchors>
-        <!-- Certificate pinning for known Frigate instances -->
-        <pin-set expiration="2030-01-01">
-            <!-- Add your Frigate server's certificate pin here -->
-            <!-- <pin algorithm="SHA-256">BASE64_ENCODED_SHA256_PIN</pin> -->
-        </pin-set>
     </domain-config>
 
     <!-- Debug overrides (only in debug builds) -->

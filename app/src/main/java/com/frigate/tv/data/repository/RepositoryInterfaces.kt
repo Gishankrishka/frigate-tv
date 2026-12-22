@@ -2,9 +2,9 @@ package com.frigate.tv.data.repository
 
 import com.frigate.tv.data.model.*
 import io.reactivex.rxjava3.core.Completable
-import io.reactivex.rxjava3.core.Flowable
 import io.reactivex.rxjava3.core.Single
 import kotlinx.coroutines.flow.Flow
+import okhttp3.ResponseBody
 
 interface CameraRepository {
     fun getCameras(): Single<List<Camera>>
@@ -13,8 +13,8 @@ interface CameraRepository {
     fun getSnapshot(camera: String): Single<ByteArray>
     fun getHlsUrl(camera: String): String
     fun getWebRtcUrl(camera: String): Single<String>
-    fun startStream(camera: String): Completable
-    fun stopStream(camera: String): Completable
+    fun startStream(camera: String): Single<Unit>
+    fun stopStream(camera: String): Single<Unit>
     fun getZones(camera: String): Single<Map<String, Zone>>
     fun observeCameras(): Flow<List<Camera>>
 }
@@ -35,8 +35,8 @@ interface EventRepository {
     fun getEventThumbnail(eventId: String): Single<ByteArray>
     fun getEventSnapshot(eventId: String): Single<ByteArray>
     fun getEventClip(eventId: String): Single<ResponseBody>
-    fun deleteEvent(eventId: String): Completable
-    fun retainEvents(eventIds: List<String>): Completable
+    fun deleteEvent(eventId: String): Single<Unit>
+    fun retainEvents(eventIds: List<String>): Single<Unit>
     fun searchEvents(request: EventSearchRequest): Single<List<Event>>
     fun semanticSearch(query: String, cameras: List<String>?, limit: Int, threshold: Double): Single<List<SemanticSearchResult>>
     fun getEventsSummary(
@@ -61,9 +61,9 @@ interface ServerRepository {
 
 interface AuthRepository {
     fun login(username: String, password: String): Single<AuthResponse>
-    fun logout(): Completable
+    fun logout(): Single<Unit>
     fun validateToken(): Single<User>
-    fun getStoredCredentials(): Single<Pair<String, String>?>
+    fun getStoredCredentials(): Pair<String, String>?
     fun storeCredentials(username: String, password: String): Completable
     fun clearCredentials(): Completable
     fun isAuthenticated(): Boolean
@@ -72,15 +72,15 @@ interface AuthRepository {
 interface Go2rtcRepository {
     fun getStreams(): Single<Map<String, Go2rtcStream>>
     fun getStream(name: String): Single<Go2rtcStream>
-    fun startStream(name: String): Completable
-    fun stopStream(name: String): Completable
+    fun startStream(name: String): Single<Unit>
+    fun stopStream(name: String): Single<Unit>
     fun getStreamUrl(name: String, format: String, expires: Int): Single<String>
 }
 
 interface PtzRepository {
-    fun move(camera: String, pan: Float?, tilt: Float?, zoom: Float?, speed: Float): Completable
-    fun stop(camera: String): Completable
-    fun gotoPreset(camera: String, preset: String): Completable
+    fun move(camera: String, pan: Float?, tilt: Float?, zoom: Float?, speed: Float): Single<Unit>
+    fun stop(camera: String): Single<Unit>
+    fun gotoPreset(camera: String, preset: String): Single<Unit>
     fun getPresets(camera: String): Single<List<String>>
 }
 

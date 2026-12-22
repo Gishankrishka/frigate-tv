@@ -4,31 +4,33 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.CardColors
-import androidx.tv.material3.CardElevation
-import androidx.tv.material3.TvCard
+import androidx.tv.material3.Card
 import com.frigate.tv.data.model.Camera
-import com.frigate.tv.ui.theme.FrigateTVTheme
 
 @Composable
 fun CameraCard(
@@ -36,63 +38,62 @@ fun CameraCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val colors = FrigateTVTheme.colorScheme
-    val cardColors = CardColors(
-        containerColor = colors.surfaceContainer,
-        focusedContainerColor = colors.primaryContainer,
-        disabledContainerColor = colors.surfaceContainerLowest
-    )
-    val cardElevation = CardElevation(
-        focusedElevation = 16.dp,
-        defaultElevation = 4.dp
-    )
+    val colors = MaterialTheme.colorScheme
 
-    TvCard(
+    Card(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 9f),
-        onClick = onClick,
-        colors = cardColors,
-        elevation = cardElevation,
-        shape = RoundedCornerShape(12.dp)
+            .aspectRatio(16f / 9f)
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            colors.surfaceVariant,
+                            colors.surface
+                        )
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
-            // Camera thumbnail / snapshot
-            CameraThumbnail(camera = camera, modifier = Modifier.fillMaxSize())
+            // Placeholder icon (live thumbnails are shown in the player)
+            Icon(
+                imageVector = Icons.Default.Videocam,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant.copy(alpha = 0.3f),
+                modifier = Modifier.size(64.dp)
+            )
 
             // Overlay with camera info
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.Bottom,
                 horizontalAlignment = Alignment.Start
             ) {
-                // Camera name
                 Text(
                     text = camera.name,
                     fontSize = 18.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontWeight = FontWeight.Bold,
                     color = colors.onSurface,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis
                 )
 
-                // Status row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Live indicator
                     if (camera.isLiveCapable) {
                         LiveIndicator()
                     }
 
-                    // Resolution info
                     camera.width?.let { w ->
                         camera.height?.let { h ->
                             Text(
@@ -109,55 +110,28 @@ fun CameraCard(
 }
 
 @Composable
-fun CameraThumbnail(
-    camera: Camera,
-    modifier: Modifier = Modifier
-) {
-    // Placeholder for camera thumbnail
-    // In a real implementation, this would load the latest snapshot from Frigate
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black)
-    ) {
-        // Placeholder icon
-        androidx.compose.material3.Icon(
-            imageVector = androidx.compose.material.icons.Icons.Default.Videocam,
-            contentDescription = null,
-            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-            modifier = Modifier
-                .size(64.dp)
-                .align(Alignment.Center)
-        )
-    }
-}
-
-@Composable
 fun LiveIndicator() {
-    val colors = FrigateTVTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .padding(horizontal = 8.dp, vertical = 4.dp)
-            .background(colors.primary, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .background(colors.error, RoundedCornerShape(8.dp))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Pulsing dot
-            androidx.compose.foundation.layout.Box(
+            Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .background(colors.onPrimary)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(colors.onError, CircleShape)
             )
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = "LIVE",
                 fontSize = 10.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = colors.onPrimary
+                fontWeight = FontWeight.Bold,
+                color = colors.onError
             )
         }
     }

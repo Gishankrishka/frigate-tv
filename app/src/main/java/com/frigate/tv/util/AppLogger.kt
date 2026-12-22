@@ -1,11 +1,10 @@
 package com.frigate.tv.util
 
 import android.util.Log
+import com.frigate.tv.BuildConfig
 import timber.log.Timber
 
 object AppLogger {
-
-    private const val TAG = "FrigateTV"
 
     fun init() {
         if (BuildConfig.DEBUG) {

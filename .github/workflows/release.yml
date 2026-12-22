@@ -1,0 +1,104 @@
+name: Build and Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Decode Keystore
+        if: env.KEYSTORE_PATH != ''
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > ${{ env.KEYSTORE_PATH }}
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --no-daemon
+        env:
+          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Rename APK with version
+        run: |
+          VERSION=$(grep "versionName" app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          cp app/build/outputs/apk/release/app-release.apk frigate-tv-${VERSION}.apk
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: frigate-tv-release
+          path: frigate-tv-*.apk
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Download Release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: frigate-tv-release
+          path: artifacts/
+
+      - name: Get version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref }}
+          name: FrigateTV ${{ steps.version.outputs.VERSION }}
+          body: |
+            ## FrigateTV ${{ steps.version.outputs.VERSION }}
+
+            Native Google TV / Android TV app for Frigate NVR.
+
+            ### Installation
+
+            1. Download `frigate-tv-${{ steps.version.outputs.VERSION }}.apk` below
+            2. Install via wireless debugging (see [README](https://github.com/${{ github.repository }}/blob/main/README.md#option-3-wireless-debugging-installation))
+            3. Configure your Frigate server URL in the app settings
+
+            ### Features
+            - Live camera streams (HLS, WebRTC, MJPEG via go2rtc)
+            - Event browser with thumbnails and semantic search
+            - PTZ control for ONVIF cameras
+            - Certificate pinning, encrypted storage, biometric auth
+            - TV-optimized 10-foot UI with D-pad navigation
+
+          files: artifacts/frigate-tv-${{ steps.version.outputs.VERSION }}.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

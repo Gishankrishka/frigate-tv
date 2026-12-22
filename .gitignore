@@ -2,7 +2,7 @@
 .gradle/
 build/
 */build/
-*/build.gradle.kts
+.kotlin/
 
 # Local configuration
 local.properties
@@ -13,7 +13,6 @@ local.properties
 *.iml
 *.iws
 *.ipr
-*.idea/
 .vscode/
 
 # OS
@@ -28,47 +27,32 @@ Thumbs.db
 *.class
 *.o
 *.so
-*.jar
-*.aar
 
-# Keystore
+# Keep the Gradle wrapper jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Keystore and signing material
 *.jks
 *.keystore
 *.keys
+keystore.properties
 
-# Secrets
-*.properties
+# Secrets (never commit)
+.env
 secrets.gradle
 *.secrets
-
-# Generated
-generated/
-out/
-release/
+signing.properties
 
 # Test reports
 */build/reports/
 */build/test-results/
 
-# Cache
+# Cache and logs
+.cache/
 *.cache
 *.log
+hs_err_pid*.log
 
 # Kotlin
 *.klib
 *.kotlin_module
-
-# Coil/Glide cache
-.image_cache/
-
-# Compose
-compose-build/
-
-# Hilt
-hilt/
-
-# Room
-room-db/
-
-# WorkManager
-work-manager/

@@ -1,80 +1,116 @@
 package com.frigate.tv.ui.components
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.CardColors
-import androidx.tv.material3.CardElevation
-import androidx.tv.material3.TvCard
+import androidx.tv.material3.Card
 import com.frigate.tv.data.model.Event
-import com.frigate.tv.ui.theme.FrigateTVTheme
-import kotlinx.datetime.Clock
-import kotlinx.datetime.format.DateTimeFormatter
-import kotlinx.datetime.TimeZone
+import com.frigate.tv.data.repository.EventRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun EventCard(
     event: Event,
+    eventRepository: EventRepository,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val colors = FrigateTVTheme.colorScheme
-    val cardColors = CardColors(
-        containerColor = colors.surfaceContainer,
-        focusedContainerColor = colors.primaryContainer,
-        disabledContainerColor = colors.surfaceContainerLowest
-    )
-    val cardElevation = CardElevation(
-        focusedElevation = 16.dp,
-        defaultElevation = 4.dp
-    )
+    val colors = MaterialTheme.colorScheme
 
-    TvCard(
+    // Load the event thumbnail off the main thread
+    val thumbnail by produceState<ImageBitmap?>(initialValue = null, event.id) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                val bytes = eventRepository.getEventThumbnail(event.id).blockingGet()
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    Card(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(4f / 3f),
-        onClick = onClick,
-        colors = cardColors,
-        elevation = cardElevation,
-        shape = RoundedCornerShape(12.dp)
+            .aspectRatio(4f / 3f)
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.DarkGray),
             contentAlignment = Alignment.Center
         ) {
-            // Event thumbnail
-            EventThumbnail(event = event, modifier = Modifier.fillMaxSize())
+            if (thumbnail != null) {
+                Image(
+                    bitmap = thumbnail!!,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Image,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant.copy(alpha = 0.3f),
+                    modifier = Modifier.size(48.dp)
+                )
+            }
 
             // Overlay with event info
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(
+                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
+                        )
+                    )
                     .padding(12.dp),
-                verticalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.Bottom,
                 horizontalAlignment = Alignment.Start
             ) {
-                // Event label and confidence
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -83,20 +119,20 @@ fun EventCard(
                     Text(
                         text = event.label,
                         fontSize = 16.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontWeight = FontWeight.Bold,
                         color = colors.onSurface,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Text(
                         text = "${(event.score * 100).toInt()}%",
                         fontSize = 12.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                        fontWeight = FontWeight.Medium,
                         color = colors.primary
                     )
                 }
 
-                // Camera and time
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -114,7 +150,6 @@ fun EventCard(
                     )
                 }
 
-                // Indicators
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Start,
@@ -122,21 +157,21 @@ fun EventCard(
                 ) {
                     if (event.hasClip) {
                         IndicatorChip(
-                            icon = androidx.compose.material.icons.Icons.Default.Videocam,
+                            icon = Icons.Default.Videocam,
                             text = "Clip",
                             color = colors.tertiary
                         )
                     }
                     if (event.hasSnapshot) {
                         IndicatorChip(
-                            icon = androidx.compose.material.icons.Icons.Default.Photo,
+                            icon = Icons.Default.Photo,
                             text = "Snapshot",
                             color = colors.secondary
                         )
                     }
                     if (event.isActive) {
                         IndicatorChip(
-                            icon = androidx.compose.material.icons.Icons.Default.FiberManualRecord,
+                            icon = Icons.Default.FiberManualRecord,
                             text = "Live",
                             color = colors.error
                         )
@@ -144,29 +179,6 @@ fun EventCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun EventThumbnail(
-    event: Event,
-    modifier: Modifier = Modifier
-) {
-    // Placeholder for event thumbnail
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.DarkGray)
-    ) {
-        androidx.compose.material3.Icon(
-            imageVector = androidx.compose.material.icons.Icons.Default.Image,
-            contentDescription = null,
-            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-            modifier = Modifier
-                .size(48.dp)
-                .align(Alignment.Center)
-        )
     }
 }
 
@@ -188,22 +200,22 @@ fun IndicatorChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(12.dp)
             )
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = text,
                 fontSize = 10.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary
             )
         }
     }
 }
 
 fun formatEventTime(timestamp: Double): String {
-    val instant = kotlinx.datetime.Instant.fromEpochMilliseconds((timestamp * 1000).toLong())
-    val zoned = instant.atZone(TimeZone.currentSystemDefault())
-    return zoned.format(DateTimeFormatter.ofPattern("MMM d, h:mm a"))
+    val instant = Instant.ofEpochMilli((timestamp * 1000).toLong())
+    val zoned = instant.atZone(ZoneId.systemDefault())
+    return zoned.format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault()))
 }

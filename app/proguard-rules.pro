@@ -43,6 +43,9 @@
 # Keep Kotlinx datetime
 -keep class kotlinx.datetime.** { *; }
 
+# Ignore missing kotlinx.serialization classes (used internally by kotlinx-datetime)
+-dontwarn kotlinx.serialization.**
+
 # Keep Room
 -keep class androidx.room.** { *; }
 

@@ -1,17 +1,22 @@
 package com.frigate.tv.data.repository
 
 import com.frigate.tv.data.api.FrigateApi
+import com.frigate.tv.data.api.PtzMoveRequest
 import com.frigate.tv.data.model.*
+import com.frigate.tv.security.AuthKeys
 import com.frigate.tv.security.SecureStorage
 import io.reactivex.rxjava3.core.Completable
-import io.reactivex.rxjava3.core.Flowable
 import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.schedulers.Schedulers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.rx3.await
+import okhttp3.ResponseBody
 import javax.inject.Inject
 import javax.inject.Singleton
-import okhttp3.ResponseBody
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asFlow
 
 @Singleton
 class CameraRepositoryImpl @Inject constructor(
@@ -61,11 +66,11 @@ class CameraRepositoryImpl @Inject constructor(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun startStream(camera: String): Completable {
+    override fun startStream(camera: String): Single<Unit> {
         return api.startGo2rtcStream(camera).subscribeOn(Schedulers.io())
     }
 
-    override fun stopStream(camera: String): Completable {
+    override fun stopStream(camera: String): Single<Unit> {
         return api.stopGo2rtcStream(camera).subscribeOn(Schedulers.io())
     }
 
@@ -74,7 +79,7 @@ class CameraRepositoryImpl @Inject constructor(
     }
 
     override fun observeCameras(): Flow<List<Camera>> {
-        return camerasFlow.asFlow()
+        return camerasFlow
     }
 }
 
@@ -84,14 +89,14 @@ class EventRepositoryImpl @Inject constructor(
 ) : EventRepository {
 
     override fun getEvents(
-        camera: String? = null,
-        label: String? = null,
-        zone: String? = null,
-        before: Double? = null,
-        after: Double? = null,
-        limit: Int = 50,
-        hasClip: Boolean? = null,
-        hasSnapshot: Boolean? = null
+        camera: String?,
+        label: String?,
+        zone: String?,
+        before: Double?,
+        after: Double?,
+        limit: Int,
+        hasClip: Boolean?,
+        hasSnapshot: Boolean?
     ): Single<List<Event>> {
         return api.getEvents(camera, label, zone, before, after, limit, hasClip, hasSnapshot)
             .map { it.events }
@@ -118,11 +123,11 @@ class EventRepositoryImpl @Inject constructor(
         return api.getEventClip(eventId).subscribeOn(Schedulers.io())
     }
 
-    override fun deleteEvent(eventId: String): Completable {
+    override fun deleteEvent(eventId: String): Single<Unit> {
         return api.deleteEvent(eventId).subscribeOn(Schedulers.io())
     }
 
-    override fun retainEvents(eventIds: List<String>): Completable {
+    override fun retainEvents(eventIds: List<String>): Single<Unit> {
         return api.retainEvents(eventIds).subscribeOn(Schedulers.io())
     }
 
@@ -145,21 +150,21 @@ class EventRepositoryImpl @Inject constructor(
     }
 
     override fun getEventsSummary(
-        camera: String? = null,
-        label: String? = null,
-        zone: String? = null,
-        before: Double? = null,
-        after: Double? = null
+        camera: String?,
+        label: String?,
+        zone: String?,
+        before: Double?,
+        after: Double?
     ): Single<List<EventSummary>> {
         return api.getEventsSummary(camera, label, zone, before, after)
             .subscribeOn(Schedulers.io())
     }
 
-    override fun observeEvents(): Flow<List<Event>> {
-        return Flowable.interval(30, java.util.concurrent.TimeUnit.SECONDS)
-            .flatMap { getEvents(limit = 20).toFlowable() }
-            .distinctUntilChanged()
-            .asFlow()
+    override fun observeEvents(): Flow<List<Event>> = kotlinx.coroutines.flow.flow {
+        while (currentCoroutineContext().isActive) {
+            emit(getEvents(limit = 20).await())
+            delay(30_000)
+        }
     }
 }
 
@@ -202,12 +207,11 @@ class ServerRepositoryImpl @Inject constructor(
             .subscribeOn(Schedulers.io())
     }
 
-    override fun observeStats(): Flow<StatsResponse> {
-        return Flowable.interval(10, java.util.concurrent.TimeUnit.SECONDS)
-            .flatMap { getStats().toFlowable() }
-            .filter { it != null }
-            .distinctUntilChanged { it.cpuPercent }
-            .asFlow()
+    override fun observeStats(): Flow<StatsResponse> = kotlinx.coroutines.flow.flow {
+        while (currentCoroutineContext().isActive) {
+            emit(getStats().await())
+            delay(10_000)
+        }
     }
 }
 
@@ -217,25 +221,24 @@ class AuthRepositoryImpl @Inject constructor(
     private val secureStorage: SecureStorage
 ) : AuthRepository {
 
-    private const val KEY_USERNAME = "auth_username"
-    private const val KEY_PASSWORD = "auth_password"
-    private const val KEY_TOKEN = "auth_token"
-    private const val KEY_TOKEN_EXPIRY = "auth_token_expiry"
+    private val KEY_USERNAME = "auth_username"
+    private val KEY_PASSWORD = "auth_password"
 
     override fun login(username: String, password: String): Single<AuthResponse> {
         return api.login(AuthRequest(username, password))
             .doOnSuccess { response ->
                 secureStorage.putString(KEY_USERNAME, username)
                 secureStorage.putString(KEY_PASSWORD, password)
-                secureStorage.putString(KEY_TOKEN, response.accessToken)
-                secureStorage.putLong(KEY_TOKEN_EXPIRY, System.currentTimeMillis() + (response.expiresIn * 1000L))
+                secureStorage.putString(AuthKeys.TOKEN, response.accessToken)
+                secureStorage.putLong(AuthKeys.TOKEN_EXPIRY, System.currentTimeMillis() + (response.expiresIn * 1000L))
             }
             .subscribeOn(Schedulers.io())
     }
 
-    override fun logout(): Completable {
+    override fun logout(): Single<Unit> {
         return api.logout()
-            .doOnComplete { clearCredentials() }
+            .doOnSuccess { clearCredentialsLocally() }
+            .onErrorReturn { clearCredentialsLocally() }
             .subscribeOn(Schedulers.io())
     }
 
@@ -243,16 +246,14 @@ class AuthRepositoryImpl @Inject constructor(
         return api.validateToken().subscribeOn(Schedulers.io())
     }
 
-    override fun getStoredCredentials(): Single<Pair<String, String>?> {
-        return Single.fromCallable {
-            val username = secureStorage.getString(KEY_USERNAME, null)
-            val password = secureStorage.getString(KEY_PASSWORD, null)
-            if (username != null && password != null) {
-                Pair(username, password)
-            } else {
-                null
-            }
-        }.subscribeOn(Schedulers.io())
+    override fun getStoredCredentials(): Pair<String, String>? {
+        val username = secureStorage.getString(KEY_USERNAME, null)
+        val password = secureStorage.getString(KEY_PASSWORD, null)
+        return if (username != null && password != null) {
+            Pair(username, password)
+        } else {
+            null
+        }
     }
 
     override fun storeCredentials(username: String, password: String): Completable {
@@ -263,26 +264,27 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override fun clearCredentials(): Completable {
-        return Completable.fromAction {
-            secureStorage.remove(KEY_USERNAME)
-            secureStorage.remove(KEY_PASSWORD)
-            secureStorage.remove(KEY_TOKEN)
-            secureStorage.remove(KEY_TOKEN_EXPIRY)
-        }.subscribeOn(Schedulers.io())
+        return Completable.fromAction { clearCredentialsLocally() }
+            .subscribeOn(Schedulers.io())
     }
 
     override fun isAuthenticated(): Boolean {
-        val token = secureStorage.getString(KEY_TOKEN, null)
-        val expiry = secureStorage.getLong(KEY_TOKEN_EXPIRY, 0)
-        return token != null && System.currentTimeMillis() < expiry
+        return getAccessToken() != null
     }
 
     fun getAccessToken(): String? {
-        val expiry = secureStorage.getLong(KEY_TOKEN_EXPIRY, 0)
+        val expiry = secureStorage.getLong(AuthKeys.TOKEN_EXPIRY, 0)
         if (System.currentTimeMillis() < expiry) {
-            return secureStorage.getString(KEY_TOKEN, null)
+            return secureStorage.getString(AuthKeys.TOKEN, null)
         }
         return null
+    }
+
+    private fun clearCredentialsLocally() {
+        secureStorage.remove(KEY_USERNAME)
+        secureStorage.remove(KEY_PASSWORD)
+        secureStorage.remove(AuthKeys.TOKEN)
+        secureStorage.remove(AuthKeys.TOKEN_EXPIRY)
     }
 }
 
@@ -302,11 +304,11 @@ class Go2rtcRepositoryImpl @Inject constructor(
         return api.getGo2rtcStream(name).subscribeOn(Schedulers.io())
     }
 
-    override fun startStream(name: String): Completable {
+    override fun startStream(name: String): Single<Unit> {
         return api.startGo2rtcStream(name).subscribeOn(Schedulers.io())
     }
 
-    override fun stopStream(name: String): Completable {
+    override fun stopStream(name: String): Single<Unit> {
         return api.stopGo2rtcStream(name).subscribeOn(Schedulers.io())
     }
 
@@ -325,16 +327,16 @@ class PtzRepositoryImpl @Inject constructor(
     private val api: FrigateApi
 ) : PtzRepository {
 
-    override fun move(camera: String, pan: Float?, tilt: Float?, zoom: Float?, speed: Float): Completable {
+    override fun move(camera: String, pan: Float?, tilt: Float?, zoom: Float?, speed: Float): Single<Unit> {
         val request = PtzMoveRequest(pan, tilt, zoom, speed)
         return api.ptzMove(camera, request).subscribeOn(Schedulers.io())
     }
 
-    override fun stop(camera: String): Completable {
+    override fun stop(camera: String): Single<Unit> {
         return api.ptzStop(camera).subscribeOn(Schedulers.io())
     }
 
-    override fun gotoPreset(camera: String, preset: String): Completable {
+    override fun gotoPreset(camera: String, preset: String): Single<Unit> {
         return api.ptzPreset(camera, preset).subscribeOn(Schedulers.io())
     }
 

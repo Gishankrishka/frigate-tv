@@ -1,30 +1,62 @@
 package com.frigate.tv.di
 
+import com.frigate.tv.BuildConfig
 import com.frigate.tv.data.api.FrigateApi
 import com.frigate.tv.data.api.FrigateWebSocket
 import com.frigate.tv.data.api.FrigateWebSocketImpl
+import com.frigate.tv.data.repository.AuthRepository
+import com.frigate.tv.data.repository.AuthRepositoryImpl
+import com.frigate.tv.data.repository.CameraRepository
+import com.frigate.tv.data.repository.CameraRepositoryImpl
+import com.frigate.tv.data.repository.EventRepository
+import com.frigate.tv.data.repository.EventRepositoryImpl
+import com.frigate.tv.data.repository.Go2rtcRepository
+import com.frigate.tv.data.repository.Go2rtcRepositoryImpl
+import com.frigate.tv.data.repository.MediaRepository
+import com.frigate.tv.data.repository.MediaRepositoryImpl
+import com.frigate.tv.data.repository.PtzRepository
+import com.frigate.tv.data.repository.PtzRepositoryImpl
+import com.frigate.tv.data.repository.ServerRepository
+import com.frigate.tv.data.repository.ServerRepositoryImpl
+import com.frigate.tv.security.AuthKeys
 import com.frigate.tv.security.CertificatePinner
 import com.frigate.tv.security.SecureStorage
+import com.frigate.tv.security.SecureStorageImpl
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.adapter.rxjava3.RxJava3CallAdapterFactory
 import retrofit2.converter.gson.GsonConverterFactory
-import javax.inject.Singleton
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManagerFactory
+import javax.inject.Qualifier
+import javax.inject.Singleton
+import kotlin.annotation.AnnotationRetention.BINARY
+
+/** Fallback server address used until the user configures one in Settings. */
+const val DEFAULT_SERVER_URL = "https://frigate.local:8971/"
+
+@Qualifier
+@Retention(BINARY)
+annotation class BaseUrl
 
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+
+    @Provides
+    @Singleton
+    @BaseUrl
+    fun provideBaseUrl(secureStorage: SecureStorage): String {
+        val url = secureStorage.getString("server_url", DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
+        return if (url.endsWith("/")) url else "$url/"
+    }
 
     @Provides
     @Singleton
@@ -34,7 +66,11 @@ object NetworkModule {
         authInterceptor: AuthInterceptor
     ): OkHttpClient {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
         }
 
         return OkHttpClient.Builder()
@@ -47,7 +83,6 @@ object NetworkModule {
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
-            .sslSocketFactory(createSslSocketFactory(), createTrustManager())
             .build()
     }
 
@@ -73,28 +108,6 @@ object NetworkModule {
     fun provideWebSocket(okHttpClient: OkHttpClient): FrigateWebSocket {
         return FrigateWebSocketImpl(okHttpClient)
     }
-
-    private fun createSslSocketFactory(): javax.net.ssl.SSLSocketFactory {
-        return try {
-            val sslContext = SSLContext.getInstance("TLS")
-            val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-            tmf.init(null as java.security.KeyStore?)
-            sslContext.init(null, tmf.trustManagers, null)
-            sslContext.socketFactory
-        } catch (e: Exception) {
-            throw RuntimeException("Failed to create SSL socket factory", e)
-        }
-    }
-
-    private fun createTrustManager(): javax.net.ssl.X509TrustManager {
-        return try {
-            val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-            tmf.init(null as java.security.KeyStore?)
-            tmf.trustManagers.first { it is javax.net.ssl.X509TrustManager } as javax.net.ssl.X509TrustManager
-        } catch (e: Exception) {
-            throw RuntimeException("Failed to create trust manager", e)
-        }
-    }
 }
 
 @Module
@@ -108,18 +121,33 @@ object AuthModule {
     }
 }
 
+/**
+ * Adds the stored bearer token to every request when it is still valid.
+ *
+ * Reads the token straight from [SecureStorage] instead of going through
+ * AuthRepository: the repository depends on the API client, which depends on
+ * this interceptor, so injecting it here would be a circular dependency.
+ */
 class AuthInterceptor(private val secureStorage: SecureStorage) : Interceptor {
-
-    private val authRepo = AuthRepositoryImpl(/* api */ null!!, secureStorage)
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
-        val token = authRepo.getAccessToken()
+        val token = getValidToken()
 
         val requestBuilder = originalRequest.newBuilder()
-        token?.let { requestBuilder.addHeader("Authorization", "Bearer $it") }
+        if (token != null) {
+            requestBuilder.addHeader("Authorization", "Bearer $token")
+        }
 
         return chain.proceed(requestBuilder.build())
+    }
+
+    private fun getValidToken(): String? {
+        val expiry = secureStorage.getLong(AuthKeys.TOKEN_EXPIRY, 0)
+        if (System.currentTimeMillis() >= expiry) {
+            return null
+        }
+        return secureStorage.getString(AuthKeys.TOKEN, null)
     }
 }
 
@@ -186,11 +214,3 @@ object SecurityModule {
         return CertificatePinner(secureStorage)
     }
 }
-
-@Qualifier
-@kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY)
-annotation class BaseUrl
-
-@Qualifier
-@kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY)
-annotation class ApplicationContext

@@ -2,84 +2,71 @@ package com.frigate.tv.ui.main
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.spacer
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.dp
-import androidx.tv.foundation.lazy.grid.TvLazyGrid
-import androidx.tv.foundation.lazy.grid.TvLazyGridDsl
-import androidx.tv.foundation.lazy.grid.TvLazyGridItemProvider
-import androidx.tv.foundation.lazy.grid.TvLazyGridScope
-import androidx.tv.foundation.lazy.grid.items
-import androidx.tv.foundation.lazy.grid.rememberTvLazyGridState
-import androidx.tv.material3.carousel.Carousel
-import androidx.tv.material3.carousel.CarouselItem
-import androidx.tv.material3.carousel.CarouselState
-import androidx.tv.material3.carousel.rememberCarouselState
+import androidx.tv.material3.Card
+import com.frigate.tv.R
 import com.frigate.tv.data.model.Camera
 import com.frigate.tv.data.model.Event
 import com.frigate.tv.data.repository.CameraRepository
 import com.frigate.tv.data.repository.EventRepository
-import com.frigate.tv.data.repository.ServerRepository
-import com.frigate.tv.di.HiltEntryPoints
-import com.frigate.tv.ui.theme.FrigateTVTheme
 import com.frigate.tv.ui.components.CameraCard
 import com.frigate.tv.ui.components.EventCard
 import com.frigate.tv.ui.components.LoadingOverlay
 import com.frigate.tv.ui.player.PlayerActivity
 import com.frigate.tv.ui.settings.SettingsActivity
+import com.frigate.tv.ui.theme.FrigateTVTheme
 import com.frigate.tv.util.AppLogger
 import dagger.hilt.android.AndroidEntryPoint
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.schedulers.Schedulers
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -91,25 +78,18 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var eventRepository: EventRepository
 
-    @Inject
-    lateinit var serverRepository: ServerRepository
-
-    private val disposables = CompositeDisposable()
-    private val uiScope = CoroutineScope(Dispatchers.Main)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         setContent {
             FrigateTVTheme {
                 MainScreen(
                     cameraRepository = cameraRepository,
                     eventRepository = eventRepository,
-                    serverRepository = serverRepository,
                     onCameraClick = { camera ->
                         val intent = Intent(this, PlayerActivity::class.java).apply {
                             putExtra("camera_name", camera.name)
-                            putExtra("camera_stream_url", camera.hlsUrl)
+                            putExtra("camera_stream_url", cameraRepository.getHlsUrl(camera.name))
+                            putExtra("is_live", true)
                         }
                         startActivity(intent)
                     },
@@ -117,6 +97,7 @@ class MainActivity : ComponentActivity() {
                         val intent = Intent(this, PlayerActivity::class.java).apply {
                             putExtra("event_id", event.id)
                             putExtra("camera_name", event.camera)
+                            putExtra("is_live", false)
                         }
                         startActivity(intent)
                     },
@@ -126,72 +107,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-
-        loadInitialData()
-    }
-
-    private fun loadInitialData() {
-        // Load cameras
-        disposables.add(
-            cameraRepository.getCameras()
-                .subscribeOn(Schedulers.io())
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(
-                    { cameras ->
-                        AppLogger.d("MainActivity", "Loaded ${cameras.size} cameras")
-                    },
-                    { error ->
-                        AppLogger.e("MainActivity", "Failed to load cameras", error)
-                    }
-                )
-        )
-
-        // Load recent events
-        disposables.add(
-            eventRepository.getEvents(limit = 20)
-                .subscribeOn(Schedulers.io())
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(
-                    { events ->
-                        AppLogger.d("MainActivity", "Loaded ${events.size} recent events")
-                    },
-                    { error ->
-                        AppLogger.e("MainActivity", "Failed to load events", error)
-                    }
-                )
-        )
-
-        // Check server health
-        disposables.add(
-            serverRepository.healthCheck()
-                .subscribeOn(Schedulers.io())
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(
-                    { isHealthy ->
-                        AppLogger.d("MainActivity", "Server health: $isHealthy")
-                    },
-                    { error ->
-                        AppLogger.e("MainActivity", "Server health check failed", error)
-                    }
-                )
-        )
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        disposables.clear()
-        uiScope.cancel()
-    }
-
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        // Handle TV remote keys
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                // Handled by Compose focus system
-                super.onKeyDown(keyCode, event)
-            }
-            else -> super.onKeyDown(keyCode, event)
-        }
     }
 }
 
@@ -199,32 +114,53 @@ class MainActivity : ComponentActivity() {
 fun MainScreen(
     cameraRepository: CameraRepository,
     eventRepository: EventRepository,
-    serverRepository: ServerRepository,
     onCameraClick: (Camera) -> Unit,
     onEventClick: (Event) -> Unit,
     onSettingsClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    val cameras by cameraRepository.observeCameras().collectAsStateWithLifecycle(initialValue = emptyList())
-    val recentEvents by remember { mutableStateOf<List<Event>>(emptyList()) }
-    val isLoading by remember { mutableStateOf(true) }
-    val selectedTab by remember { mutableStateOf(0) }
+    var cameras by remember { mutableStateOf<List<Camera>>(emptyList()) }
+    var events by remember { mutableStateOf<List<Event>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var selectedTab by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableStateOf(0) }
 
-    // Load recent events
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        eventRepository.getEvents(limit = 20)
-            .subscribeOn(Schedulers.io())
-            .observeOn(AndroidSchedulers.mainThread())
-            .subscribe(
-                { events ->
-                    recentEvents = events
-                    isLoading = false
-                },
-                { error ->
-                    AppLogger.e("MainScreen", "Failed to load events", error)
-                    isLoading = false
-                }
-            )
+    val disposables = remember { CompositeDisposable() }
+    DisposableEffect(Unit) {
+        onDispose { disposables.clear() }
+    }
+
+    LaunchedEffect(refreshKey) {
+        isLoading = true
+        error = null
+        disposables.add(
+            cameraRepository.getCameras()
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(
+                    { loaded -> cameras = loaded },
+                    { err ->
+                        error = err.message
+                        AppLogger.e("MainScreen", "Failed to load cameras", err)
+                    }
+                )
+        )
+        disposables.add(
+            eventRepository.getEvents(limit = 20)
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(
+                    { loaded ->
+                        events = loaded
+                        isLoading = false
+                    },
+                    { err ->
+                        error = err.message
+                        isLoading = false
+                        AppLogger.e("MainScreen", "Failed to load events", err)
+                    }
+                )
+        )
     }
 
     Surface(
@@ -232,79 +168,93 @@ fun MainScreen(
         color = MaterialTheme.colorScheme.background
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top App Bar
-            TopAppBar(
-                modifier = Modifier.fillMaxWidth(),
-                title = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(com.frigate.tv.R.string.app_name),
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { /* Refresh */ }) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = stringResource(com.frigate.tv.R.string.refresh)
-                                )
-                            }
-                            IconButton(onClick = onSettingsClick) {
-                                Icon(
-                                    imageVector = Icons.Default.Settings,
-                                    contentDescription = stringResource(com.frigate.tv.R.string.settings)
-                                )
-                            }
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
-            )
-
-            // Tab Row
+            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 48.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    .padding(horizontal = 48.dp, vertical = 24.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { refreshKey++ }) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.refresh)
+                        )
+                    }
+                    IconButton(onClick = onSettingsClick) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.settings)
+                        )
+                    }
+                }
+            }
+
+            // Tab row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 TabItem(
-                    text = stringResource(com.frigate.tv.R.string.tab_live),
+                    text = stringResource(R.string.tab_live),
                     icon = Icons.Default.LiveTv,
                     isSelected = selectedTab == 0,
+                    modifier = Modifier.weight(1f),
                     onClick = { selectedTab = 0 }
                 )
                 TabItem(
-                    text = stringResource(com.frigate.tv.R.string.tab_events),
+                    text = stringResource(R.string.tab_events),
                     icon = Icons.Default.History,
                     isSelected = selectedTab == 1,
+                    modifier = Modifier.weight(1f),
                     onClick = { selectedTab = 1 }
                 )
                 TabItem(
-                    text = stringResource(com.frigate.tv.R.string.tab_search),
+                    text = stringResource(R.string.tab_search),
                     icon = Icons.Default.Search,
                     isSelected = selectedTab == 2,
+                    modifier = Modifier.weight(1f),
                     onClick = { selectedTab = 2 }
                 )
             }
 
             // Content
-            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 when (selectedTab) {
-                    0 -> LiveTab(cameras = cameras, onCameraClick = onCameraClick, isLoading = isLoading)
-                    1 -> EventsTab(events = recentEvents, onEventClick = onEventClick, isLoading = isLoading)
-                    2 -> SearchTab(eventRepository = eventRepository, onEventClick = onEventClick)
-                    else -> LiveTab(cameras = cameras, onCameraClick = onCameraClick, isLoading = isLoading)
+                    0 -> LiveTab(
+                        cameras = cameras,
+                        onCameraClick = onCameraClick
+                    )
+                    1 -> EventsTab(
+                        events = events,
+                        eventRepository = eventRepository,
+                        onEventClick = onEventClick
+                    )
+                    2 -> SearchTab(
+                        eventRepository = eventRepository,
+                        onEventClick = onEventClick
+                    )
+                }
+
+                if (error != null && cameras.isEmpty() && events.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Default.Videocam,
+                        title = stringResource(R.string.error_loading),
+                        message = error ?: stringResource(R.string.error_unknown)
+                    )
                 }
 
                 if (isLoading) {
@@ -320,20 +270,13 @@ fun TabItem(
     text: String,
     icon: ImageVector,
     isSelected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .weight(1f),
         onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
-            contentColor = if (isSelected) colors.onPrimaryContainer else colors.onSurface
-        ),
-        shape = MaterialTheme.shapes.medium
+        modifier = modifier.height(64.dp)
     ) {
         Row(
             modifier = Modifier
@@ -345,14 +288,14 @@ fun TabItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                tint = if (isSelected) colors.primary else colors.onSurfaceVariant
             )
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = text,
                 fontSize = 18.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                color = if (isSelected) colors.onSurface else colors.onSurfaceVariant
             )
         }
     }
@@ -361,29 +304,25 @@ fun TabItem(
 @Composable
 fun LiveTab(
     cameras: List<Camera>,
-    onCameraClick: (Camera) -> Unit,
-    isLoading: Boolean
+    onCameraClick: (Camera) -> Unit
 ) {
     if (cameras.isEmpty()) {
         EmptyState(
             icon = Icons.Default.Videocam,
-            title = stringResource(com.frigate.tv.R.string.no_cameras),
-            message = stringResource(com.frigate.tv.R.string.no_cameras_message)
+            title = stringResource(R.string.no_cameras),
+            message = stringResource(R.string.no_cameras_message)
         )
     } else {
-        val gridState = rememberTvLazyGridState()
-
-        TvLazyGrid(
-            state = gridState,
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            state = rememberLazyGridState(),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 48.dp, vertical = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-            cellsFixed = 3,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            items(cameras) { camera ->
+            items(cameras, key = { it.name }) { camera ->
                 CameraCard(
                     camera = camera,
                     onClick = { onCameraClick(camera) }
@@ -396,31 +335,29 @@ fun LiveTab(
 @Composable
 fun EventsTab(
     events: List<Event>,
-    onEventClick: (Event) -> Unit,
-    isLoading: Boolean
+    eventRepository: EventRepository,
+    onEventClick: (Event) -> Unit
 ) {
     if (events.isEmpty()) {
         EmptyState(
             icon = Icons.Default.History,
-            title = stringResource(com.frigate.tv.R.string.no_events),
-            message = stringResource(com.frigate.tv.R.string.no_events_message)
+            title = stringResource(R.string.no_events),
+            message = stringResource(R.string.no_events_message)
         )
     } else {
-        val gridState = rememberTvLazyGridState()
-
-        TvLazyGrid(
-            state = gridState,
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            state = rememberLazyGridState(),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 48.dp, vertical = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            cellsFixed = 4,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            items(events) { event ->
+            items(events, key = { it.id }) { event ->
                 EventCard(
                     event = event,
+                    eventRepository = eventRepository,
                     onClick = { onEventClick(event) }
                 )
             }
@@ -433,61 +370,113 @@ fun SearchTab(
     eventRepository: EventRepository,
     onEventClick: (Event) -> Unit
 ) {
-    val query by remember { mutableStateOf("") }
-    val searchResults by remember { mutableStateOf<List<Event>>(emptyList()) }
-    val isSearching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Event>>(emptyList()) }
+    var isSearching by remember { mutableStateOf(false) }
+    var hasSearched by remember { mutableStateOf(false) }
+
+    val disposables = remember { CompositeDisposable() }
+    DisposableEffect(Unit) {
+        onDispose { disposables.clear() }
+    }
+
+    fun runSearch() {
+        val term = query.trim()
+        if (term.isEmpty()) return
+        isSearching = true
+        disposables.add(
+            eventRepository.getEvents(label = term, limit = 50)
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(
+                    { loaded ->
+                        results = loaded
+                        isSearching = false
+                        hasSearched = true
+                    },
+                    { err ->
+                        results = emptyList()
+                        isSearching = false
+                        hasSearched = true
+                        AppLogger.e("SearchTab", "Search failed", err)
+                    }
+                )
+        )
+    }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
-        // Search input (TV on-screen keyboard)
-        androidx.tv.material3.TextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(stringResource(com.frigate.tv.R.string.search_hint)) },
-            modifier = Modifier
-                .width(800.dp)
-                .padding(horizontal = 48.dp),
-            singleLine = true
-        )
-
-        androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(24.dp))
-
-        if (isSearching) {
-            androidx.compose.material3.CircularProgressIndicator(
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.search_hint)) },
+                modifier = Modifier.width(700.dp),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { runSearch() })
             )
-        } else if (searchResults.isNotEmpty()) {
-            Text(
-                text = stringResource(com.frigate.tv.R.string.search_results, searchResults.size),
-                fontSize = 18.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(16.dp))
+            IconButton(onClick = { runSearch() }) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = stringResource(R.string.tab_search)
+                )
+            }
+        }
 
-            val gridState = rememberTvLazyGridState()
-            TvLazyGrid(
-                state = gridState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 48.dp, vertical = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                cellsFixed = 4
-            ) {
-                items(searchResults) { event ->
-                    EventCard(event = event, onClick = { onEventClick(event) })
+        Spacer(modifier = Modifier.height(24.dp))
+
+        when {
+            isSearching -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LoadingOverlay(message = stringResource(R.string.testing))
                 }
             }
-        } else if (query.isNotBlank()) {
-            EmptyState(
-                icon = Icons.Default.Search,
-                title = stringResource(com.frigate.tv.R.string.no_search_results),
-                message = stringResource(com.frigate.tv.R.string.no_search_results_message)
-            )
+
+            hasSearched && results.isNotEmpty() -> {
+                Text(
+                    text = stringResource(R.string.search_results, results.size),
+                    fontSize = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    state = rememberLazyGridState(),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(results, key = { it.id }) { event ->
+                        EventCard(
+                            event = event,
+                            eventRepository = eventRepository,
+                            onClick = { onEventClick(event) }
+                        )
+                    }
+                }
+            }
+
+            hasSearched -> {
+                EmptyState(
+                    icon = Icons.Default.Search,
+                    title = stringResource(R.string.no_search_results),
+                    message = stringResource(R.string.no_search_results_message)
+                )
+            }
         }
     }
 }

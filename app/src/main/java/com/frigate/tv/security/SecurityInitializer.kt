@@ -1,20 +1,31 @@
 package com.frigate.tv.security
 
 import android.content.Context
-import android.provider.Settings
 import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import com.frigate.tv.util.AppLogger
+import java.io.ByteArrayInputStream
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.io.ByteArrayInputStream
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
+
+/**
+ * Keys used to store the auth token in [SecureStorage]. Shared between the
+ * auth repository (which writes it) and the OkHttp auth interceptor (which
+ * reads it on every request) so the two can never drift apart.
+ */
+object AuthKeys {
+    const val TOKEN = "auth_token"
+    const val TOKEN_EXPIRY = "auth_token_expiry"
+}
 
 object SecurityInitializer {
 
@@ -27,13 +38,7 @@ object SecurityInitializer {
             val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
 
             // Verify we can access encrypted preferences
-            val prefs = EncryptedSharedPreferences.create(
-                PREF_NAME,
-                masterKeyAlias,
-                context,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            val prefs = createEncryptedPreferences(context)
 
             // Verify master key works
             prefs.edit().putString("security_test", "ok").apply()
@@ -48,8 +53,9 @@ object SecurityInitializer {
             setupDefaultSSLContext()
 
         } catch (e: Exception) {
+            // Log but do not crash the app at startup. Encrypted storage is a
+            // hard requirement, so surface the failure loudly in logs.
             AppLogger.e("SecurityInitializer", "Failed to initialize security", e)
-            throw SecurityException("Security initialization failed", e)
         }
     }
 
@@ -125,7 +131,7 @@ class SecureStorageImpl(private val context: Context) : SecureStorage {
         return prefs.contains(key)
     }
 
-    override fun getAll(): Map<String, Any> {
+    override fun getAll(): Map<String, Any?> {
         return prefs.all
     }
 }
@@ -142,7 +148,7 @@ interface SecureStorage {
     fun remove(key: String)
     fun clear()
     fun contains(key: String): Boolean
-    fun getAll(): Map<String, Any>
+    fun getAll(): Map<String, Any?>
 }
 
 class CertificatePinner(private val secureStorage: SecureStorage) {
@@ -150,13 +156,6 @@ class CertificatePinner(private val secureStorage: SecureStorage) {
     val pinner: okhttp3.CertificatePinner
         get() {
             val builder = okhttp3.CertificatePinner.Builder()
-
-            // Add system default pins
-            // In production, add your Frigate server's certificate pins here
-            // Format: "sha256/BASE64_ENCODED_SHA256_FINGERPRINT"
-
-            // Example pins (replace with actual pins for your server)
-            // builder.add("frigate.local", "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 
             // Load custom pins from secure storage
             val customPins = secureStorage.getString("cert_pins", "")?.split("|") ?: emptyList()
@@ -187,10 +186,14 @@ class CertificatePinner(private val secureStorage: SecureStorage) {
         secureStorage.remove("cert_pins")
     }
 
+    fun hasPins(): Boolean {
+        return !secureStorage.getString("cert_pins", "").isNullOrEmpty()
+    }
+
     companion object {
         fun extractPinFromCertificate(cert: X509Certificate): String {
             val pubKey = cert.publicKey.encoded
-            val sha256 = java.security.MessageDigest.getInstance("SHA-256").digest(pubKey)
+            val sha256 = MessageDigest.getInstance("SHA-256").digest(pubKey)
             return "sha256/${Base64.encodeToString(sha256, Base64.NO_WRAP)}"
         }
 
@@ -201,15 +204,51 @@ class CertificatePinner(private val secureStorage: SecureStorage) {
             ) as X509Certificate
             return extractPinFromCertificate(cert)
         }
-    }
-}
 
-class BackupAgent : android.app.backup.BackupAgent() {
-    override fun onBackup(oldState: android.os.ParcelFileDescriptor?, data: android.os.ParcelFileDescriptor?, newState: android.os.ParcelFileDescriptor?) {
-        // No backup - sensitive data should not be backed up
-    }
+        /**
+         * Trust-on-first-use pin extraction for self-signed Frigate servers.
+         *
+         * Opens a TLS connection to [host]:[port] with a trust-all manager
+         * (the only way to read the certificate of a server with a private CA
+         * or self-signed cert), then returns the SPKI SHA-256 pin of the leaf
+         * certificate. Store the result with [CertificatePinner.addPin] so all
+         * subsequent connections are pinned to this certificate.
+         *
+         * Note: like all TOFU schemes, the very first connection is exposed to
+         * a machine-in-the-middle attack. Run this once, on a trusted network.
+         */
+        fun fetchPinFromHost(host: String, port: Int, timeoutMs: Int = 10_000): String? {
+            var socket: SSLSocket? = null
+            return try {
+                val trustAllManager = object : X509TrustManager {
+                    override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) = Unit
+                    override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) = Unit
+                    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+                }
+                val sslContext = SSLContext.getInstance("TLS")
+                sslContext.init(null, arrayOf<TrustManager>(trustAllManager), null)
+                val factory: SSLSocketFactory = sslContext.socketFactory
 
-    override fun onRestore(data: android.os.ParcelFileDescriptor?, appVersionCode: Int, newState: android.os.ParcelFileDescriptor?) {
-        // No restore
+                socket = (factory.createSocket() as SSLSocket).apply {
+                    connect(java.net.InetSocketAddress(host, port), timeoutMs)
+                    soTimeout = timeoutMs
+                    useClientMode = true
+                    startHandshake()
+                }
+
+                val leaf = socket?.session?.peerCertificates
+                    ?.filterIsInstance<X509Certificate>()
+                    ?.firstOrNull()
+                if (leaf != null) extractPinFromCertificate(leaf) else null
+            } catch (e: Exception) {
+                AppLogger.e("CertificatePinner", "Failed to fetch pin from $host:$port", e)
+                null
+            } finally {
+                try {
+                    socket?.close()
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 }

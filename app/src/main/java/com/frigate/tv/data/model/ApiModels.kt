@@ -2,9 +2,7 @@ package com.frigate.tv.data.model
 
 import com.google.gson.annotations.SerializedName
 import kotlinx.datetime.Instant
-import kotlinx.serialization.Serializable
 
-@Serializable
 data class FrigateConfig(
     @SerializedName("cameras") val cameras: Map<String, CameraConfig>,
     @SerializedName("mqtt") val mqtt: MqttConfig?,
@@ -16,7 +14,6 @@ data class FrigateConfig(
     @SerializedName("go2rtc") val go2rtc: Go2rtcConfig?
 )
 
-@Serializable
 data class CameraConfig(
     @SerializedName("enabled") val enabled: Boolean,
     @SerializedName("name") val name: String?,
@@ -35,7 +32,6 @@ data class CameraConfig(
     @SerializedName("roles") val roles: List<String>?
 )
 
-@Serializable
 data class CameraFfmpegConfig(
     @SerializedName("inputs") val inputs: List<FfmpegInput>,
     @SerializedName("global_args") val globalArgs: String?,
@@ -44,7 +40,6 @@ data class CameraFfmpegConfig(
     @SerializedName("output_args") val outputArgs: Map<String, String>?
 )
 
-@Serializable
 data class FfmpegInput(
     @SerializedName("path") val path: String,
     @SerializedName("roles") val roles: List<String>?,
@@ -52,7 +47,6 @@ data class FfmpegInput(
     @SerializedName("hwaccel_args") val hwaccelArgs: String?
 )
 
-@Serializable
 data class DetectConfig(
     @SerializedName("enabled") val enabled: Boolean,
     @SerializedName("width") val width: Int,
@@ -61,27 +55,23 @@ data class DetectConfig(
     @SerializedName("detector") val detector: String?
 )
 
-@Serializable
 data class RecordConfig(
     @SerializedName("enabled") val enabled: Boolean,
     @SerializedName("retain") val retain: RetainConfig?,
     @SerializedName("events") val events: RecordEventsConfig?
 )
 
-@Serializable
 data class RetainConfig(
     @SerializedName("days") val days: Int?,
     @SerializedName("mode") val mode: String?
 )
 
-@Serializable
 data class RecordEventsConfig(
     @SerializedName("retain") val retain: RetainConfig?,
     @SerializedName("pre_capture") val preCapture: Int?,
     @SerializedName("post_capture") val postCapture: Int?
 )
 
-@Serializable
 data class SnapshotsConfig(
     @SerializedName("enabled") val enabled: Boolean,
     @SerializedName("timestamp") val timestamp: Boolean?,
@@ -91,7 +81,6 @@ data class SnapshotsConfig(
     @SerializedName("quality") val quality: Int?
 )
 
-@Serializable
 data class OnvifConfig(
     @SerializedName("host") val host: String?,
     @SerializedName("port") val port: Int?,
@@ -99,7 +88,6 @@ data class OnvifConfig(
     @SerializedName("password") val password: String?
 )
 
-@Serializable
 data class MqttConfig(
     @SerializedName("host") val host: String,
     @SerializedName("port") val port: Int?,
@@ -109,19 +97,16 @@ data class MqttConfig(
     @SerializedName("client_id") val clientId: String?
 )
 
-@Serializable
 data class FfmpegConfig(
     @SerializedName("hwaccel") val hwaccel: String?,
     @SerializedName("global_args") val globalArgs: String?
 )
 
-@Serializable
 data class DetectorConfig(
     @SerializedName("type") val type: String,
     @SerializedName("device") val device: String?
 )
 
-@Serializable
 data class BirdseyeConfig(
     @SerializedName("enabled") val enabled: Boolean,
     @SerializedName("width") val width: Int?,
@@ -131,14 +116,12 @@ data class BirdseyeConfig(
     @SerializedName("restream") val restream: Boolean?
 )
 
-@Serializable
 data class TelemetryConfig(
     @SerializedName("enabled") val enabled: Boolean,
     @SerializedName("host") val host: String?,
     @SerializedName("port") val port: Int?
 )
 
-@Serializable
 data class UiConfig(
     @SerializedName("theme") val theme: String?,
     @SerializedName("language") val language: String?,
@@ -146,13 +129,11 @@ data class UiConfig(
     @SerializedName("event_thumbnails") val eventThumbnails: Boolean?
 )
 
-@Serializable
 data class Go2rtcConfig(
     @SerializedName("streams") val streams: Map<String, String>?
 )
 
 // Camera Model
-@Serializable
 data class Camera(
     @SerializedName("name") val name: String,
     @SerializedName("enabled") val enabled: Boolean,
@@ -178,7 +159,6 @@ data class Camera(
 }
 
 // Event Models
-@Serializable
 data class Event(
     @SerializedName("id") val id: String,
     @SerializedName("camera") val camera: String,
@@ -217,7 +197,6 @@ data class Event(
         get() = endTime == null
 }
 
-@Serializable
 data class EventSummary(
     @SerializedName("camera") val camera: String,
     @SerializedName("label") val label: String,
@@ -226,7 +205,6 @@ data class EventSummary(
     @SerializedName("last_seen") val lastSeen: Double
 )
 
-@Serializable
 data class EventsResponse(
     @SerializedName("events") val events: List<Event>,
     @SerializedName("total") val total: Int,
@@ -234,7 +212,6 @@ data class EventsResponse(
     @SerializedName("page_size") val pageSize: Int
 )
 
-@Serializable
 data class EventSearchRequest(
     @SerializedName("camera") val camera: String? = null,
     @SerializedName("label") val label: String? = null,
@@ -247,20 +224,17 @@ data class EventSearchRequest(
 )
 
 // Auth Models
-@Serializable
 data class AuthRequest(
     @SerializedName("username") val username: String,
     @SerializedName("password") val password: String
 )
 
-@Serializable
 data class AuthResponse(
     @SerializedName("access_token") val accessToken: String,
     @SerializedName("token_type") val tokenType: String,
     @SerializedName("expires_in") val expiresIn: Int
 )
 
-@Serializable
 data class User(
     @SerializedName("username") val username: String,
     @SerializedName("role") val role: String,
@@ -268,7 +242,6 @@ data class User(
 )
 
 // Go2RTC Models
-@Serializable
 data class Go2rtcStream(
     @SerializedName("name") val name: String,
     @SerializedName("src") val src: String,
@@ -276,12 +249,10 @@ data class Go2rtcStream(
     @SerializedName("consumers") val consumers: List<String>?
 )
 
-@Serializable
 data class Go2rtcStreamsResponse(
     @SerializedName("streams") val streams: Map<String, Go2rtcStream>
 )
 
-@Serializable
 data class StreamUrlResponse(
     @SerializedName("url") val url: String,
     @SerializedName("format") val format: String,
@@ -289,14 +260,12 @@ data class StreamUrlResponse(
 )
 
 // Server Info
-@Serializable
 data class ServerInfo(
     @SerializedName("version") val version: String,
     @SerializedName("build_time") val buildTime: String,
     @SerializedName("go_version") val goVersion: String
 )
 
-@Serializable
 data class StatsResponse(
     @SerializedName("cpu_percent") val cpuPercent: Double,
     @SerializedName("memory_percent") val memoryPercent: Double,
@@ -308,7 +277,6 @@ data class StatsResponse(
     @SerializedName("cameras") val cameras: Map<String, CameraStats>
 )
 
-@Serializable
 data class CameraStats(
     @SerializedName("fps") val fps: Double,
     @SerializedName("detect_fps") val detectFps: Double,
@@ -318,7 +286,6 @@ data class CameraStats(
 )
 
 // Semantic Search
-@Serializable
 data class SemanticSearchRequest(
     @SerializedName("query") val query: String,
     @SerializedName("cameras") val cameras: List<String>? = null,
@@ -326,19 +293,16 @@ data class SemanticSearchRequest(
     @SerializedName("threshold") val threshold: Double = 0.3
 )
 
-@Serializable
 data class SemanticSearchResult(
     @SerializedName("event") val event: Event,
     @SerializedName("score") val score: Double
 )
 
-@Serializable
 data class SemanticSearchResponse(
     @SerializedName("results") val results: List<SemanticSearchResult>
 )
 
 // Zones
-@Serializable
 data class Zone(
     @SerializedName("name") val name: String,
     @SerializedName("coordinates") val coordinates: List<List<Float>>,
@@ -346,7 +310,6 @@ data class Zone(
 )
 
 // Media
-@Serializable
 data class MediaItem(
     @SerializedName("path") val path: String,
     @SerializedName("name") val name: String,
@@ -355,50 +318,42 @@ data class MediaItem(
     @SerializedName("is_dir") val isDir: Boolean
 )
 
-@Serializable
 data class MediaListResponse(
     @SerializedName("items") val items: List<MediaItem>
 )
 
 // WebSocket Messages
 sealed class WsMessage {
-    @Serializable
     data class Connected(
         @SerializedName("type") val type: String = "connected",
         @SerializedName("version") val version: String
     ) : WsMessage()
 
-    @Serializable
     data class State(
         @SerializedName("type") val type: String = "state",
         @SerializedName("cameras") val cameras: Map<String, CameraState>
     ) : WsMessage()
 
-    @Serializable
     data class Event(
         @SerializedName("type") val type: String = "event",
         @SerializedName("before") val before: EventData?,
         @SerializedName("after") val after: EventData
     ) : WsMessage()
 
-    @Serializable
     data class Stats(
         @SerializedName("type") val type: String = "stats",
         @SerializedName("data") val data: StatsResponse
     ) : WsMessage()
 
-    @Serializable
     data class Ping(
         @SerializedName("type") val type: String = "ping"
     ) : WsMessage()
 
-    @Serializable
     data class Pong(
         @SerializedName("type") val type: String = "pong"
     ) : WsMessage()
 }
 
-@Serializable
 data class CameraState(
     @SerializedName("fps") val fps: Double,
     @SerializedName("detect_fps") val detectFps: Double,
@@ -407,7 +362,6 @@ data class CameraState(
     @SerializedName("audio_enabled") val audioEnabled: Boolean
 )
 
-@Serializable
 data class EventData(
     @SerializedName("id") val id: String,
     @SerializedName("camera") val camera: String,

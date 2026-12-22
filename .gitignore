@@ -1,0 +1,74 @@
+# Gradle
+.gradle/
+build/
+*/build/
+*/build.gradle.kts
+
+# Local configuration
+local.properties
+*.local.properties
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+*.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Android
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+*.o
+*.so
+*.jar
+*.aar
+
+# Keystore
+*.jks
+*.keystore
+*.keys
+
+# Secrets
+*.properties
+secrets.gradle
+*.secrets
+
+# Generated
+generated/
+out/
+release/
+
+# Test reports
+*/build/reports/
+*/build/test-results/
+
+# Cache
+*.cache
+*.log
+
+# Kotlin
+*.klib
+*.kotlin_module
+
+# Coil/Glide cache
+.image_cache/
+
+# Compose
+compose-build/
+
+# Hilt
+hilt/
+
+# Room
+room-db/
+
+# WorkManager
+work-manager/

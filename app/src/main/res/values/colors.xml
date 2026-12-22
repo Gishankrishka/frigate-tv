@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Frigate Brand Colors -->
+    <color name="frigate_blue">#FF1E88E5</color>
+    <color name="frigate_blue_dark">#FF1565C0</color>
+    <color name="frigate_blue_light">#FF64B5F6</color>
+    <color name="frigate_orange">#FFFF9800</color>
+    <color name="frigate_red">#FFE53935</color>
+    <color name="frigate_green">#FF43A047</color>
+    <color name="frigate_purple">#FF8E24AA</color>
+
+    <!-- Material 3 Color Scheme - Dark Theme (Default for TV) -->
+    <color name="primary">#FF64B5F6</color>
+    <color name="primary_variant">#FF1E88E5</color>
+    <color name="on_primary">#FF000000</color>
+    <color name="primary_container">#FF1565C0</color>
+    <color name="on_primary_container">#FFE3F2FD</color>
+
+    <color name="secondary">#FFB0BEC5</color>
+    <color name="secondary_variant">#FF78909C</color>
+    <color name="on_secondary">#FF000000</color>
+    <color name="secondary_container">#FF455A64</color>
+    <color name="on_secondary_container">#FFECEFF1</color>
+
+    <color name="tertiary">#FFFFB74D</color>
+    <color name="tertiary_variant">#FFFFA000</color>
+    <color name="on_tertiary">#FF000000</color>
+    <color name="tertiary_container">#FFE65100</color>
+    <color name="on_tertiary_container">#FFFFF8E1</color>
+
+    <color name="error">#FFEF5350</color>
+    <color name="error_container">#FFB71C1C</color>
+    <color name="on_error">#FF000000</color>
+    <color name="on_error_container">#FFFFEBEE</color>
+
+    <color name="background">#FF0D1117</color>
+    <color name="on_background">#FFFFFFFF</color>
+
+    <color name="surface">#FF161B22</color>
+    <color name="surface_variant">#FF1F242D</color>
+    <color name="surface_bright">#FF2D333D</color>
+    <color name="on_surface">#FFFFFFFF</color>
+    <color name="on_surface_variant">#FFB0BEC5</color>
+
+    <color name="outline">#FF455A64</color>
+    <color name="outline_variant">#FF374151</color>
+
+    <color name="scrim">#FF000000</color>
+    <color name="shadow">#FF000000</color>
+
+    <color name="inverse_surface">#FFF1F5F9</color>
+    <color name="inverse_on_surface">#FF0D1117</color>
+    <color name="inverse_primary">#FF1E88E5</color>
+
+    <!-- Semantic Colors -->
+    <color name="camera_online">#FF43A047</color>
+    <color name="camera_offline">#FFE53935</color>
+    <color name="camera_recording">#FFE53935</color>
+    <color name="camera_detecting">#FF1E88E5</color>
+    <color name="event_alert">#FFE53935</color>
+    <color name="event_detection">#FF1E88E5</color>
+    <color name="event_motion">#FFFF9800</color>
+
+    <!-- Focus Colors for TV -->
+    <color name="focus_ring">#FF64B5F6</color>
+    <color name="focus_ring_pressed">#FF1E88E5</color>
+    <color name="focus_background">#FF1E88E5</color>
+    <color name="focus_background_pressed">#FF1565C0</color>
+
+    <!-- Overlay Colors -->
+    <color name="overlay_light">#80000000</color>
+    <color name="overlay_medium">#CC000000</color>
+    <color name="overlay_dark">#E6000000</color>
+
+    <!-- Transparent -->
+    <color name="transparent">#00000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+</resources>
